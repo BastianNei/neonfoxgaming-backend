@@ -1,16 +1,16 @@
 # Backend Neon Fox Gaming
 
-API REST para la plataforma de comercio electronico **Neon Fox Gaming**, construida con **Spring Boot 4** y **Java 21**. Gestiona el catálogo de productos, categorías, cuentas de usuario, autenticación y el flujo de procesamiento de pedidos con persistencia en PostgreSQL.
+API REST para **Neon Fox Gaming**, desarrollada con **Spring Boot 4.1.2** y **Java 21**. Maneja productos, categorías, usuarios, autenticación, pedidos y subida de imágenes `.webp` a **ImgBB**, con persistencia en PostgreSQL (como Neon) y serialización JSON configurada con Jackson 3 (`tools.jackson`).
 
 ## Requisitos previos
 
-* **Java 21** (configurado en la variable de entorno `JAVA_HOME`).
-* **PostgreSQL** (en local o instancia remota).
-* No requiere tener Maven instalado previamente, ya que el proyecto incluye **Maven Wrapper** (`mvnw` / `mvnw.cmd`).
+- **Java 21** (`JAVA_HOME` apuntando al JDK 21).
+- **PostgreSQL** en local o instancia remota (por ejemplo, Neon).
+- No hace falta tener Maven instalado aparte; incluye **Maven Wrapper** (`mvnw` / `mvnw.cmd`).
 
 ## Ejecución en local
 
-Clonar el repositorio y levantar el servidor utilizando el wrapper incluido:
+Levantar el servidor desde la raíz del proyecto:
 
 ```bash
 # Linux / macOS
@@ -20,63 +20,66 @@ Clonar el repositorio y levantar el servidor utilizando el wrapper incluido:
 mvnw.cmd spring-boot:run
 ```
 
-Por defecto, la aplicación queda disponible en `http://localhost:8080`.
+Por defecto corre en `http://localhost:8080`.
 
 ### Documentación de la API
 
-Al iniciar el servidor en entorno local, se habilita la especificación OpenAPI generada automáticamente con Springdoc:
+Con el servidor encendido en local:
 
-* **Swagger UI:** `http://localhost:8080/swagger-ui.html`
-* **OpenAPI JSON:** `http://localhost:8080/v3/api-docs`
+- **Swagger UI:** `http://localhost:8080/swagger-ui/index.html` (o `http://localhost:8080/swagger-ui.html`)
+- **OpenAPI JSON:** `http://localhost:8080/v3/api-docs`
 
 ## Arquitectura y versiones de la API
 
-El backend sigue una arquitectura en capas (Controladores, Servicios, Repositorios y Seguridad) y expone dos versiones de sus recursos (`productos`, `categorias`, `usuarios`, `pedidos` y `auth`):
+El proyecto está organizado por capas (Controladores, Servicios, Repositorios y Seguridad) y expone los recursos (`productos`, `categorias`, `usuarios`, `pedidos` y `auth`) en dos versiones:
 
-* **Versión 1 (`/api/v1/...`):** Retorna objetos JSON planos mediante DTOs directos.
-* **Versión 2 (`/api/v2/...`):** Retorna representaciones bajo el estándar HAL / HATEOAS (`application/hal+json`), incluyendo enlaces navegables (`_links`) mediante `EntityModel` y `CollectionModel`.
+- **v1 (`/api/v1/...`):** Devuelve DTOs en JSON plano.
+- **v2 (`/api/v2/...`):** Devuelve respuestas HAL / HATEOAS (`application/hal+json`) con enlaces (`_links`) usando `EntityModel` y `CollectionModel`, además del endpoint de subida de imágenes `/api/v2/productos/upload-imagen`.
 
 ## Configuración y variables de entorno
 
-La configuración base se encuentra en `src/main/resources/application.properties`. Las propiedades se leen desde variables de entorno del sistema o desde un archivo `.env` opcional en la raíz del proyecto:
+La base de configuración está en `src/main/resources/application.properties` y toma valores desde variables de entorno o un `.env` local en la raíz (sin subir secretos al repo):
 
 | Variable | Descripción | Valor por defecto |
 | :--- | :--- | :--- |
-| `DB_URL` | URL JDBC de conexión a PostgreSQL | Requerida |
+| `DB_URL` | JDBC URL de PostgreSQL (debe iniciar con `jdbc:postgresql://`) | Requerida |
 | `DB_USERNAME` | Usuario de la base de datos | Requerida |
 | `DB_PASSWORD` | Contraseña de la base de datos | Requerida |
-| `PORT` | Puerto HTTP en el que escucha el servidor | `8080` |
-| `CORS_ORIGINS` | Orígenes permitidos por CORS separados por coma | `http://localhost:5173,http://localhost:3000,http://localhost:4200` |
+| `IMGBB_API_KEY` | API key de ImgBB para subir imágenes `.webp` | Requerida para subida de imágenes |
+| `PORT` | Puerto HTTP de la aplicación | `8080` |
+| `CORS_ORIGINS` | Orígenes permitidos para CORS separados por coma | `http://localhost:5173,http://localhost:3000,http://localhost:4200` |
 
-El esquema de tablas se actualiza automáticamente a partir de las entidades JPA mediante `spring.jpa.hibernate.ddl-auto=update`.
+El esquema se actualiza automáticamente con `spring.jpa.hibernate.ddl-auto=update`.
 
 ## Seguridad y lógica de negocio
 
-* **Autenticación y autorización:** Implementada en `SecurityConfig` con Spring Security de forma *stateless* mediante HTTP Basic, protección CSRF deshabilitada y contraseñas encriptadas con BCrypt.
-* **Rutas públicas:** Estado del servicio (`/api/health`), documentación Swagger/OpenAPI, endpoints de registro e inicio de sesión (`/api/v*/auth/**`), consultas de lectura (`GET`) de productos y categorías, creación de pedidos y consulta de orden por código.
-* **Rutas protegidas:** El resto de operaciones administrativas (`POST`, `PUT`, `PATCH`, `DELETE` y listados internos) bajo `/api/v1/**` y `/api/v2/**` requieren rol `ADMIN`.
-* **Carga inicial (Seed):** Al arrancar, `StartupDataInitializer` verifica si la tabla de productos está vacía para poblar el catálogo inicial desde `seed/products.json` y registrar las cuentas base del sistema.
-* **Procesamiento de pedidos:** El frontend simula la pasarela de pago; al recibir la solicitud, el servicio de pedidos revalida precios y disponibilidad de stock directamente contra la base de datos antes de confirmar la orden y descontar inventario.
+- **Autenticación y autorización:** Configurada en `SecurityConfig` con Spring Security *stateless* (HTTP Basic), CSRF deshabilitado y contraseñas cifradas con BCrypt.
+- **Rutas públicas:** Estado del servicio (`/api/health`), Swagger/OpenAPI, autenticación (`/api/v*/auth/**`), lecturas (`GET`) de productos y categorías, creación de pedidos y consulta de pedido por código.
+- **Rutas protegidas:** Operaciones de escritura y administración (`POST`, `PUT`, `PATCH`, `DELETE` y listados internos) en `/api/v1/**` y `/api/v2/**` piden rol `ADMIN`.
+- **Subida de imágenes:** Recibe archivos `.webp` y los envía a ImgBB para guardar la URL resultante en el catálogo.
+- **Carga inicial (Seed):** Si la tabla de productos está vacía al iniciar, `StartupDataInitializer` carga datos base desde `seed/products.json` y crea las cuentas iniciales.
+- **Pedidos:** Al confirmar una compra, el backend vuelve a validar precios y stock contra la base de datos antes de registrar el pedido y descontar unidades.
 
 ## Despliegue con Docker
 
-El repositorio cuenta con un `Dockerfile` multi-etapa optimizado para contenedores:
+`Dockerfile` multi-etapa:
 
-1. **Etapa de compilación (`maven:3.9-eclipse-temurin-21`):** Empaqueta la aplicación ejecutando `mvn clean package -DskipTests`.
-2. **Etapa de ejecución (`eclipse-temurin:21-jre`):** Ejecuta el archivo `.jar` resultante ajustando el uso de memoria con `-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0`.
+1. **Build (`maven:3.9-eclipse-temurin-21`):** Genera el artefacto con `mvn clean package -DskipTests`.
+2. **Runtime (`eclipse-temurin:21-jre`):** Ejecuta el `.jar` con `-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0`.
 
 ```bash
 docker build -t neonfoxgaming-backend .
 docker run -p 8080:8080 \
-  -e DB_URL=jdbc:postgresql://host:5432/neonfox \
+  -e DB_URL=jdbc:postgresql://host:5432/neonfox?sslmode=require \
   -e DB_USERNAME=usuario \
   -e DB_PASSWORD=secreto \
+  -e IMGBB_API_KEY=tu_api_key \
   neonfoxgaming-backend
 ```
 
 ## Pruebas
 
-Las pruebas de integración se ejecutan contra una base de datos **H2** embebida en memoria (sin requerir conexión a PostgreSQL):
+Las pruebas corren con **H2** en memoria sin necesitar PostgreSQL levantado:
 
 ```bash
 ./mvnw test
