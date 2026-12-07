@@ -1,6 +1,7 @@
 package tienda.neonfoxgaming.controller.v2;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
@@ -8,6 +9,7 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
 import org.springframework.hateoas.CollectionModel;
 import org.springframework.hateoas.EntityModel;
 import org.springframework.hateoas.MediaTypes;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,12 +19,15 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.validation.Valid;
 import tienda.neonfoxgaming.assembler.ProductoModelAssembler;
 import tienda.neonfoxgaming.dto.ProductoDto;
 import tienda.neonfoxgaming.dto.ProductoRequest;
+import tienda.neonfoxgaming.service.ImgBbService;
 import tienda.neonfoxgaming.service.ProductoService;
 
 @RestController("productoControllerV2")
@@ -30,8 +35,16 @@ import tienda.neonfoxgaming.service.ProductoService;
 public class ProductoController {
     private final ProductoService service;
     private final ProductoModelAssembler assembler;
-    public ProductoController(ProductoService service, ProductoModelAssembler assembler) {
-        this.service = service; this.assembler = assembler;
+    private final ImgBbService imgBbService;
+
+    public ProductoController(
+            ProductoService service,
+            ProductoModelAssembler assembler,
+            ImgBbService imgBbService
+    ) {
+        this.service = service;
+        this.assembler = assembler;
+        this.imgBbService = imgBbService;
     }
 
     @GetMapping(produces = MediaTypes.HAL_JSON_VALUE)
@@ -44,8 +57,21 @@ public class ProductoController {
         return CollectionModel.of(service.stockCritico(umbral).stream().map(assembler::toModel).toList(),
                 linkTo(methodOn(ProductoController.class).stockCritico(umbral)).withSelfRel());
     }
+
     @GetMapping(value = "/{id}", produces = MediaTypes.HAL_JSON_VALUE)
-    public EntityModel<ProductoDto> porId(@PathVariable Long id) { return assembler.toModel(service.porId(id)); }
+    public EntityModel<ProductoDto> porId(@PathVariable Long id) {
+        return assembler.toModel(service.porId(id));
+    }
+
+    @PostMapping(value = "/upload-imagen", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public  ResponseEntity<Map<String,String>> subirImagen(
+            @RequestPart("file") MultipartFile file,
+            @RequestParam(value = "nombre", required = false) String nombre
+    ) {
+        Map<String, String> resultado = imgBbService.uploadImage(file, nombre);
+        return ResponseEntity.ok(resultado);
+    }
+
     @PostMapping(produces = MediaTypes.HAL_JSON_VALUE)
     public ResponseEntity<EntityModel<ProductoDto>> crear(@Valid @RequestBody ProductoRequest request) {
         ProductoDto creado = service.crear(request);
@@ -56,8 +82,10 @@ public class ProductoController {
     public EntityModel<ProductoDto> actualizar(@PathVariable Long id, @Valid @RequestBody ProductoRequest request) {
         return assembler.toModel(service.actualizar(id, request));
     }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> eliminar(@PathVariable Long id) {
-        service.eliminar(id); return ResponseEntity.noContent().build();
+        service.eliminar(id);
+        return ResponseEntity.noContent().build();
     }
 }
